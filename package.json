@@ -1,60 +1,45 @@
 {
-  "name": "next-inspect",
-  "displayName": "Next Inspect: A network inspector for Next.js",
-  "description": "An extension to log the server side network calls on Next JS",
-  "publisher": "DipitSharma",
-  "version": "0.0.4",
+  "name": "@dipit_sharma/next-inspect",
+  "version": "0.2.8",
+  "description": "TypeScript npm package boilerplate",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "commonjs",
+  "bin": {
+    "next-inspect": "dist/servers/index.js"
+  },
+  "files": [
+    "dist",
+    "dist/dashboard"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:js": "npm run clean && tsc -p tsconfig.build.json --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=node --format=cjs --target=node18 --outfile=dist/index.js",
+    "dev": "tsc -w -p tsconfig.build.json",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "intercept": "npm run build && node dist/cli/bin.js intercept",
+    "interceptor": "npm run intercept",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [],
+  "author": "dipit_sharma",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.8.2"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/dipit-sharma/next-inspect.git"
+    "url": "git+https://github.com/dipit-sharma/next-inspect.git"
   },
-  "engines": {
-    "vscode": "^1.111.0"
+  "bugs": {
+    "url": "https://github.com/dipit-sharma/next-inspect/issues"
   },
-  "categories": [
-    "Other"
-  ],
-  "activationEvents": [],
-  "main": "./dist/extension.js",
-  "contributes": {
-    "commands": [
-      {
-        "command": "next-inspect.openPanel",
-        "title": "Open Next.js Network Inspector"
-      },
-      {
-        "command": "next-inspect.copyInstrumentationSnippet",
-        "title": "Copy Next.js Instrumentation Snippet"
-      }
-    ]
-  },
-  "scripts": {
-    "vscode:prepublish": "npm run package",
-    "compile": "webpack",
-    "watch": "webpack --watch",
-    "package": "webpack --mode production --devtool hidden-source-map",
-    "compile-tests": "tsc -p . --outDir out",
-    "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "npm run compile-tests && npm run compile && npm run lint",
-    "lint": "eslint src",
-    "test": "vscode-test"
-  },
+  "homepage": "https://github.com/dipit-sharma/next-inspect#readme",
   "dependencies": {
-    "ws": "^8.0.0"
-  },
-  "devDependencies": {
-    "@types/mocha": "^10.0.10",
-    "@types/node": "20.x",
-    "@types/vscode": "^1.110.0",
-    "@types/ws": "^8.5.14",
-    "@typescript-eslint/eslint-plugin": "^8.17.0",
-    "@typescript-eslint/parser": "^8.17.0",
-    "eslint": "^9.16.0",
-    "typescript": "^5.7.2",
-    "ts-loader": "^9.5.1",
-    "webpack": "^5.95.0",
-    "webpack-cli": "^5.1.4",
-    "@vscode/test-cli": "^0.0.10",
-    "@vscode/test-electron": "^2.4.1"
+    "ws": "^8.23.1"
   }
 }
