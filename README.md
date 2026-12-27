@@ -4,6 +4,8 @@ Inpect the server side network calls on Next Js. Demo
 
 **CAVEAT** - Run this package only in dev environment.
 
+<img src="./media/media_demo-video.gif" alt="termial-screen-shot" width="900px">
+
 ## Why
 
 Next JS is a really. great framework to serve websites with SSR, SSG, CSR etc. But while developement, a lot of times developer wants to see whats happening on the server. The developer has no clue what are the apis being called, what is actually being cached and how their SSR page looks like.
@@ -44,6 +46,8 @@ export async function register() {
 2. Run `next dev`, then open the dashboard at http://localhost:3002
 
 The inspector servers (a WebSocket relay and the dashboard) start automatically inside the Next.js process. They are never started when `NODE_ENV` is `production`.
+
+<img src="./media/terminal-ss.png" alt="termial-screen-shot" width="300px">
 
 ## Ports
 
