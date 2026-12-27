@@ -1,19 +1,39 @@
 import dc from "node:diagnostics_channel";
 import { connectServer } from ".";
-import { TRequestData } from "../interfaces/types";
+import { DEFAULT_DASHBOARD_PORT, DEFAULT_WS_PORT } from "../constants";
+import { TInspectorOptions, TRequestData } from "../interfaces/types";
 import { normalizeHeaders } from "./normalize";
-import { pageContext, registerPageSnapshots } from "./page-snapshot";
 
 const KEY = Symbol.for("my-inspector.registered");
 
-export function registerNodeInterceptor(PORT = 8080) {
+function resolveOptions(options?: number | TInspectorOptions) {
+  const opts = typeof options === "number" ? { wsPort: options } : options || {};
+  return {
+    wsPort: opts.wsPort ?? DEFAULT_WS_PORT,
+    dashboardPort: opts.dashboardPort ?? DEFAULT_DASHBOARD_PORT,
+    startServers: opts.startServers ?? true,
+  };
+}
+
+export function registerNodeInterceptor(options?: number | TInspectorOptions) {
   if ((globalThis as any)[KEY]) return; // guard against dev re-runs / HMR
   (globalThis as any)[KEY] = true;
 
-  const emit = connectServer(PORT);
+  const { wsPort: PORT, dashboardPort, startServers } = resolveOptions(options);
 
-  // dev only: capture the HTML / RSC each page request returns
-  registerPageSnapshots(emit);
+  // run the WebSocket relay + dashboard inside this process (never in production);
+  // loaded lazily so the `ws` dependency is only pulled in when needed
+  if (startServers && process.env.NODE_ENV !== "production") {
+    import("../servers/start")
+      .then(({ startInspectorServers }) =>
+        startInspectorServers(PORT, dashboardPort),
+      )
+      .catch((err) =>
+        console.error("next-inspect: failed to start inspector servers", err),
+      );
+  }
+
+  const emit = connectServer(PORT);
 
   // The WebSocket handshake to the inspector goes through undici too; skip it
   const selfHosts = new Set([
@@ -37,7 +57,6 @@ export function registerNodeInterceptor(PORT = 8080) {
     if (isSelf(request.origin)) return;
     inflight.set(request, {
       id: crypto.randomUUID(),
-      pageRequestId: pageContext.getStore()?.pageRequestId,
       start: performance.now(),
       method: request.method,
       url: request.origin + request.path,
@@ -82,7 +101,6 @@ export function registerNodeInterceptor(PORT = 8080) {
     const req = msg.request; // ClientRequest
     inflight.set(req, {
       id: crypto.randomUUID(),
-      pageRequestId: pageContext.getStore()?.pageRequestId,
       start: performance.now(),
       method: req.method,
       url: `${req.protocol}//${req.host}${req.path}`,

@@ -6,24 +6,10 @@ const STORAGE_KEY_WATERFALL_OPEN = "next-inspect:waterfall-open";
 const ID_FILTER_INPUT = "filter-input";
 const ID_CLEAR_BUTTON = "clear-btn";
 const ID_COUNTER = "counter";
+const ID_STATUS_PILL = "status-pill";
 const FILTER_DEBOUNCE_MS = 250;
 
 const UID = "consumer-25012001";
-const ID_SNAPSHOTS_ACCORDION = "snapshots-accordion";
-const STORAGE_KEY_SNAPSHOTS_OPEN = "next-inspect:snapshots-open";
-const ID_SNAPSHOTS_GRID = "snapshots-grid";
-const ID_SNAPSHOT_ROWS = "snapshot-rows";
-const ID_SNAPSHOTS_EMPTY = "snapshots-empty";
-const ID_SNAPSHOTS_COUNTER = "snapshots-counter";
-const ID_SNAPSHOT_VIEWER = "snapshot-viewer";
-const ID_SNAPSHOT_TITLE = "snapshot-title";
-const ID_SNAPSHOT_NOTICE = "snapshot-notice";
-const ID_SNAPSHOT_FRAME = "snapshot-frame";
-const ID_SNAPSHOT_SOURCE = "snapshot-source";
-const ID_SNAPSHOT_COPY = "snapshot-copy";
-const ID_SNAPSHOT_CLOSE = "snapshot-close";
-const CLASS_PAGE_WATERFALL = "page-waterfall";
-const CLASS_HAS_VIEWER = "has-viewer";
 
 const CLASS_MARKING_WATERFALL = "marking-waterfall";
 const CLASS_API_WATERFALL = "api-waterfall";
@@ -253,24 +239,12 @@ try {
       data.forEach((item, index) => {
         const api = document.createElement("div");
         api.className = CLASS_API_WATERFALL;
-        // the selected page request itself, drawn above its fetches
-        if (item.kind === "page") api.classList.add(CLASS_PAGE_WATERFALL);
         api.style.width = ((item.end - item.start) / range) * 100 + "%";
         api.style.marginLeft = ((item.start - minOfRange) / range) * 100 + "%";
         api.id = item.id;
 
         waterfallEl.appendChild(api);
       });
-
-      // data.forEach((item, index) => {
-      //   const apiEl = document.getElementById(item.id);
-      //   if (apiEl) {
-      //     apiEl.onclick = function (ev) {
-      //       console.log(ev);
-      //       // show tool tip
-      //     };
-      //   }
-      // });
     }
   }
 
@@ -327,7 +301,7 @@ try {
 
       if (openTooltipId === null) return;
       const apiEl = document.getElementById(openTooltipId);
-      const request = requests.get(openTooltipId) || pages.get(openTooltipId);
+      const request = requests.get(openTooltipId);
       if (!apiEl || !request) return;
       apiEl.dataset.url = request.url || "(no url)";
       apiEl.classList.add(CLASS_TOOLTIP_OPEN);
@@ -455,35 +429,33 @@ try {
     }
   }
 
-  const ws = new WebSocket("ws://localhost:8080/");
+  const wsPort =
+    window.__NEXT_INSPECT_WS_PORT__ ||
+    new URLSearchParams(location.search).get("wsPort") ||
+    8080;
+  const ws = new WebSocket(`ws://localhost:${wsPort}/`);
+
+  function setStatus(connected) {
+    const pill = document.getElementById(ID_STATUS_PILL);
+    if (!pill) return;
+    pill.textContent = connected ? "connected" : "disconnected";
+    pill.classList.toggle("connected", connected);
+    pill.classList.toggle("disconnected", !connected);
+  }
 
   ws.addEventListener("open", () => {
     ws.send(JSON.stringify({ identifier: UID }));
+    setStatus(true);
   });
+  ws.addEventListener("close", () => setStatus(false));
 
   const requests = new Map();
-  // page snapshot metadata, keyed by page request id
-  const pages = new Map();
-  // snapshot bodies fetched from the ws server: id -> { body, truncated } | { error }
-  const snapshotBodies = new Map();
 
   ws.addEventListener("message", (event) => {
     const eventData = JSON.parse(event.data);
 
-    // reply to a "get-snapshot" request
-    if (eventData.type === "snapshot-body") {
-      handleSnapshotBody(eventData);
-      return;
-    }
-
     // on the basis of data add data in set
     const requestData = JSON.parse(eventData.data);
-
-    if (requestData.kind === "page") {
-      pages.set(requestData.id, requestData);
-      render();
-      return;
-    }
 
     console.log(requestData);
     const requestId = requestData.id;
@@ -529,243 +501,11 @@ try {
 
   function render() {
     const all = Array.from(requests.values());
-    const visible = all.filter(
-      (item) =>
-        matchesFilter(item, filterQuery) &&
-        // with a snapshot open, only show the calls made while rendering it
-        (selectedPageId === null || item.pageRequestId === selectedPageId),
-    );
+    const visible = all.filter((item) => matchesFilter(item, filterQuery));
 
-    const selectedPage =
-      selectedPageId !== null ? pages.get(selectedPageId) : undefined;
-    renderWaterfall(selectedPage ? [selectedPage, ...visible] : visible);
+    renderWaterfall(visible);
     renderList(visible);
     updateCounter(visible.length, all.length);
-    renderPages();
-  }
-
-  // ---- server snapshots ----
-
-  // id of the page snapshot open in the viewer
-  let selectedPageId = null;
-  let snapshotTab = "rendered";
-
-  function displayPath(url) {
-    try {
-      const parsed = new URL(url);
-      parsed.searchParams.delete("_rsc"); // Next.js cache-busting param
-      return parsed.pathname + parsed.search;
-    } catch {
-      return url;
-    }
-  }
-
-  function formatBytes(bytes) {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  }
-
-  function renderPages() {
-    const tbody = document.getElementById(ID_SNAPSHOT_ROWS);
-    if (!tbody) return;
-
-    const fetchCounts = new Map();
-    requests.forEach((item) => {
-      if (!item.pageRequestId) return;
-      fetchCounts.set(
-        item.pageRequestId,
-        (fetchCounts.get(item.pageRequestId) || 0) + 1,
-      );
-    });
-
-    // newest first; the open snapshot always stays visible
-    const visiblePages = Array.from(pages.values())
-      .filter(
-        (page) => page.id === selectedPageId || matchesFilter(page, filterQuery),
-      )
-      .reverse();
-
-    tbody.replaceChildren();
-    visiblePages.forEach((page) => {
-      const row = document.createElement("tr");
-      row.dataset.id = page.id;
-      if (page.id === selectedPageId) row.classList.add(CLASS_ROW_ACTIVE);
-
-      const notes = [`${formatBytes(page.size)} ${page.contentType}`];
-      if (page.truncated) notes.push("body truncated");
-      if (page.aborted) notes.push("client disconnected early");
-      row.title = notes.join(" · ");
-
-      const method = document.createElement("td");
-      method.textContent = page.method;
-
-      const path = document.createElement("td");
-      path.textContent = displayPath(page.url);
-
-      const type = document.createElement("td");
-      const badge = document.createElement("span");
-      badge.className = `badge badge-${page.snapshotType}`;
-      badge.textContent = page.snapshotType.toUpperCase();
-      type.appendChild(badge);
-
-      const status = document.createElement("td");
-      status.textContent = page.status;
-
-      const time = document.createElement("td");
-      time.textContent = `${Math.round(page.end - page.start)} ms`;
-
-      const fetches = document.createElement("td");
-      fetches.textContent = fetchCounts.get(page.id) || 0;
-
-      row.append(method, path, type, status, time, fetches);
-      row.addEventListener("click", () =>
-        selectPage(page.id === selectedPageId ? null : page.id),
-      );
-      tbody.appendChild(row);
-    });
-
-    const emptyEl = document.getElementById(ID_SNAPSHOTS_EMPTY);
-    if (emptyEl) emptyEl.hidden = pages.size > 0;
-    const counterEl = document.getElementById(ID_SNAPSHOTS_COUNTER);
-    if (counterEl) counterEl.textContent = String(pages.size);
-  }
-
-  function selectPage(id) {
-    selectedPageId = id;
-
-    const viewer = document.getElementById(ID_SNAPSHOT_VIEWER);
-    const grid = document.getElementById(ID_SNAPSHOTS_GRID);
-    if (viewer) viewer.hidden = id === null;
-    if (grid) grid.classList.toggle(CLASS_HAS_VIEWER, id !== null);
-
-    if (id !== null && !snapshotBodies.has(id)) {
-      ws.send(JSON.stringify({ identifier: UID, type: "get-snapshot", id }));
-    }
-
-    render();
-    renderSnapshot();
-  }
-
-  function handleSnapshotBody(message) {
-    snapshotBodies.set(
-      message.id,
-      message.error
-        ? { error: message.error }
-        : { body: message.body || "", truncated: Boolean(message.truncated) },
-    );
-    if (message.id === selectedPageId) renderSnapshot();
-  }
-
-  // Make the captured HTML previewable inside a sandboxed iframe:
-  // - drop external scripts so the page is never hydrated (it stays the server output);
-  //   inline scripts stay so streamed Suspense boundaries get swapped in
-  // - add <base> so CSS/images load from the Next.js app; target="_blank" plus the
-  //   sandbox (no allow-popups) stops links from navigating away from the snapshot
-  function prepareForPreview(html, pageUrl) {
-    let origin = "";
-    try {
-      origin = new URL(pageUrl).origin;
-    } catch {
-      // keep relative URLs as they are
-    }
-
-    const withoutScripts = html.replace(
-      /<script\b[^>]*\bsrc\s*=[^>]*>[\s\S]*?<\/script\s*>/gi,
-      "",
-    );
-    const base = `<base href="${origin}/" target="_blank">`;
-    return /<head\b[^>]*>/i.test(withoutScripts)
-      ? withoutScripts.replace(/<head\b[^>]*>/i, (tag) => tag + base)
-      : base + withoutScripts;
-  }
-
-  function renderSnapshot() {
-    const page = selectedPageId !== null ? pages.get(selectedPageId) : null;
-    const frame = document.getElementById(ID_SNAPSHOT_FRAME);
-    const source = document.getElementById(ID_SNAPSHOT_SOURCE);
-    const titleEl = document.getElementById(ID_SNAPSHOT_TITLE);
-    const noticeEl = document.getElementById(ID_SNAPSHOT_NOTICE);
-    if (!page || !frame || !source) return;
-
-    if (titleEl) {
-      titleEl.textContent = `${page.method} ${displayPath(page.url)} · ${page.status} · ${formatBytes(page.size)}`;
-      titleEl.title = page.url;
-    }
-
-    // RSC payloads aren't HTML, so they only have a source view
-    const canRender = page.snapshotType === "html";
-    const tab = canRender ? snapshotTab : "source";
-    document.querySelectorAll(".snapshot-tabs .tab").forEach((button) => {
-      button.classList.toggle("active", button.dataset.tab === tab);
-      button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-      if (button.dataset.tab === "rendered") button.disabled = !canRender;
-    });
-
-    const data = snapshotBodies.get(page.id);
-    const notices = [];
-    if (!data) notices.push("Loading snapshot…");
-    else if (data.error) {
-      notices.push(
-        "This snapshot is no longer stored by the inspector server (it keeps the 20 most recent).",
-      );
-    } else {
-      if (data.truncated) notices.push("Body truncated at 2 MB.");
-      if (page.aborted) {
-        notices.push("The client disconnected before the response finished.");
-      }
-      if (tab === "rendered") {
-        notices.push(
-          "Server HTML without hydration: client-only UI won't appear.",
-        );
-      }
-    }
-    if (noticeEl) {
-      noticeEl.textContent = notices.join(" ");
-      noticeEl.hidden = notices.length === 0;
-    }
-
-    const body = data && !data.error ? data.body : "";
-    frame.hidden = tab !== "rendered";
-    source.hidden = tab !== "source";
-
-    // only reload the iframe when the snapshot changes
-    const frameKey = data && !data.error ? page.id : "";
-    if (frame.dataset.snapshotId !== frameKey) {
-      frame.dataset.snapshotId = frameKey;
-      frame.srcdoc = canRender && body ? prepareForPreview(body, page.url) : "";
-    }
-    source.textContent = body;
-  }
-
-  function setupSnapshotViewer() {
-    document.querySelectorAll(".snapshot-tabs .tab").forEach((button) => {
-      button.addEventListener("click", () => {
-        snapshotTab = button.dataset.tab;
-        renderSnapshot();
-      });
-    });
-
-    const copyButton = document.getElementById(ID_SNAPSHOT_COPY);
-    if (copyButton) {
-      copyButton.addEventListener("click", async () => {
-        const data = snapshotBodies.get(selectedPageId);
-        if (!data || data.error) {
-          showToast("Snapshot isn't available to copy", "error");
-          return;
-        }
-        try {
-          await copyToClipboard(data.body);
-          showToast("Snapshot source has been copied to clipboard");
-        } catch (e) {
-          console.error("next-inspect: copy snapshot failed", e);
-          showToast("Failed to copy snapshot to clipboard", "error");
-        }
-      });
-    }
-
-    const closeButton = document.getElementById(ID_SNAPSHOT_CLOSE);
-    if (closeButton) closeButton.addEventListener("click", () => selectPage(null));
   }
 
   function setupFilter() {
@@ -786,17 +526,13 @@ try {
 
     clearButton.addEventListener("click", () => {
       requests.clear();
-      pages.clear();
-      snapshotBodies.clear();
       selectedId = null;
-      selectPage(null);
+      render();
     });
   }
 
   addToolTipToWaterfall();
   persistAccordion(ID_WATERFALL_ACCORDION, STORAGE_KEY_WATERFALL_OPEN);
-  persistAccordion(ID_SNAPSHOTS_ACCORDION, STORAGE_KEY_SNAPSHOTS_OPEN);
-  setupSnapshotViewer();
   setupFilter();
   setupClearLogs();
 } catch (e) {

@@ -1,3 +1,5 @@
+// this file is not being used yet
+
 const KEY = Symbol.for("my-inspector.edge");
 
 export function registerEdgeInterceptor() {

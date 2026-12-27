@@ -1,10 +1,9 @@
 import { WebSocketServer, type WebSocket } from "ws";
+import { DEFAULT_WS_PORT } from "../constants";
 
 // unique identifier
 const UID = "consumer-25012001";
 
-// how many page snapshot bodies to keep in memory
-const MAX_SNAPSHOTS = 20;
 // events held while no dashboard is connected
 const MAX_BUFFERED_EVENTS = 1000;
 
@@ -15,9 +14,9 @@ function toText(data: ArrayBuffer) {
 }
 
 // creates a server and simply consumes and sends any message provided by the client
-export function startWebSocketServer() {
+export function startWebSocketServer(port = DEFAULT_WS_PORT) {
   const wss = new WebSocketServer({
-    port: 8080,
+    port,
     perMessageDeflate: {
       zlibDeflateOptions: {
         // See zlib defaults.
@@ -39,33 +38,18 @@ export function startWebSocketServer() {
     },
   });
 
+  wss.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      console.warn(
+        `next-inspect: port ${port} is in use`,
+      );
+    } else {
+      console.error("next-inspect: WebSocket server error", err);
+    }
+  });
+
   let dataBuffer: any[] = [];
   let consumerConnection: WebSocket | null = null;
-
-  // Page snapshot bodies are large: keep them here and only forward metadata.
-  // The dashboard asks for a body when the user opens that snapshot.
-  const snapshotBodies = new Map<string, { body: string; truncated: boolean }>();
-
-  function storeSnapshot(jsonData: any) {
-    let event: any;
-    try {
-      event = JSON.parse(jsonData.data);
-    } catch {
-      return jsonData;
-    }
-    if (event?.kind !== "page") return jsonData;
-
-    const { body, ...meta } = event;
-    snapshotBodies.set(event.id, {
-      body: typeof body === "string" ? body : "",
-      truncated: Boolean(event.truncated),
-    });
-    while (snapshotBodies.size > MAX_SNAPSHOTS) {
-      // Map keeps insertion order, so the first key is the oldest
-      snapshotBodies.delete(snapshotBodies.keys().next().value as string);
-    }
-    return { ...jsonData, data: JSON.stringify(meta) };
-  }
 
   function sendEvent() {
     // keep buffering until a dashboard is connected
@@ -91,7 +75,7 @@ export function startWebSocketServer() {
       }
 
       if (jsonData?.identifier !== UID) {
-        dataBuffer.push(storeSnapshot(jsonData));
+        dataBuffer.push(jsonData);
         if (dataBuffer.length > MAX_BUFFERED_EVENTS) dataBuffer.shift();
         sendEvent();
         return;
@@ -99,18 +83,6 @@ export function startWebSocketServer() {
 
       // dashboard: the latest one to identify itself receives events
       consumerConnection = ws;
-
-      if (jsonData.type === "get-snapshot") {
-        const stored = snapshotBodies.get(jsonData.id);
-        ws.send(
-          JSON.stringify(
-            stored
-              ? { type: "snapshot-body", id: jsonData.id, ...stored }
-              : { type: "snapshot-body", id: jsonData.id, error: "expired" },
-          ),
-        );
-        return;
-      }
 
       sendEvent();
     });

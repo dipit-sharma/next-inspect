@@ -1,3 +1,4 @@
+import { DEFAULT_WS_PORT } from "../constants";
 import {
   TFetchLike,
   TInspectorEvent,
@@ -33,7 +34,7 @@ const MAX_QUEUE = 1000;
 const MIN_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30000;
 
-export function connectServer(port = 8080) {
+export function connectServer(port = DEFAULT_WS_PORT) {
   const url = `ws://localhost:${port}/`;
   const queue: string[] = [];
   let socket: WebSocket | null = null;
