@@ -1,0 +1,2 @@
+export const DEFAULT_WS_PORT = 8080;
+export const DEFAULT_DASHBOARD_PORT = 3002;

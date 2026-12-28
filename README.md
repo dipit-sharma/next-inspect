@@ -1,96 +1,92 @@
 # next-inspect
 
-next-inspect is a VS Code extension that helps you inspect server-side Next.js network traffic in real time.
+Inpect the server side network calls on Next Js. Demo
 
-It includes:
+**CAVEAT** - Run this package only in dev environment.
 
-1. An HTTP ingest server on port 8764.
-2. A WebSocket stream on port 8765.
-3. A webview panel that filters, searches, and exports captured logs.
-4. A command that copies a Next.js instrumentation snippet.
+<img src="./media/media_demo-video.gif" alt="termial-screen-shot" width="900px">
+
+## Why
+
+Next JS is a really. great framework to serve websites with SSR, SSG, CSR etc. But while developement, a lot of times developer wants to see whats happening on the server. The developer has no clue what are the apis being called, what is actually being cached and how their SSR page looks like.
+
+Next JS provide ways to intercept requests using open-telemetry, but those are heavy packages and they dont visually display what is happening on the server.
+
+next-inspect is a lightweight pacakge which provides a inspect dashboard for your server.
+
+## Features
+
+- Live waterfall (similar to browser waterfall)
+- Status, timing (TTFB, duration) and headers for each request
+- Request filtering
+- Copy cURL, or replay the requests in your browser
+
+## Requirements
+
+Node ≥ 18, the Next.js versions you support, Node.js runtime only (no edge yet)
+
+## Installation
+
+`npm install -D @dipit_sharma/next-inspect`
 
 ## Quick Start
 
-1. Install dependencies:
+1. Add `instrumentation.ts`:
 
-```bash
-npm install
+```ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerNodeInterceptor } =
+      await import("@dipit_sharma/next-inspect");
+    registerNodeInterceptor();
+  }
+}
 ```
 
-2. Build the extension:
+2. Run `next dev`, then open the dashboard at http://localhost:3002
 
-```bash
-npm run compile
+The inspector servers (a WebSocket relay and the dashboard) start automatically inside the Next.js process. They are never started when `NODE_ENV` is `production`.
+
+<img src="./media/terminal-ss.png" alt="termial-screen-shot" width="300px">
+
+## Ports
+
+next-inspect uses two ports:
+
+| Port           | Default | Purpose                                                    |
+| -------------- | ------- | ---------------------------------------------------------- |
+| WebSocket port | `8080`  | The interceptor sends captured requests to the dashboard over this port |
+| Dashboard port | `3002`  | Serves the dashboard UI                                    |
+
+If either default is taken, pass unused ports to `registerNodeInterceptor`:
+
+```ts
+registerNodeInterceptor({
+  wsPort: 9090, // default 8080
+  dashboardPort: 4000, // default 3002
+});
 ```
 
-3. Start the extension in VS Code Extension Development Host.
-4. Run the command: Next Inspect: Open Next.js Network Inspector.
-5. Run the command: Next Inspect: Copy Next.js Instrumentation Snippet.
-6. Paste the snippet into instrumentation.ts in your Next.js app.
+Passing a number sets only the WebSocket port: `registerNodeInterceptor(9090)`.
 
-## How Capture Works
+### Options
 
-The extension does not automatically sniff all Node traffic. It captures outgoing Next.js server requests by patching server-side fetch in your Next.js process.
+| Option          | Type      | Default | Description                                                      |
+| --------------- | --------- | ------- | ---------------------------------------------------------------- |
+| `wsPort`        | `number`  | `8080`  | Port for the WebSocket relay                                     |
+| `dashboardPort` | `number`  | `3002`  | Port for the dashboard                                           |
+| `startServers`  | `boolean` | `true`  | Start the WebSocket relay and dashboard inside the Next.js process |
 
-Flow:
+### Running the inspector separately
 
-1. Next.js server-side fetch is wrapped by instrumentation.
-2. Each fetch event is POSTed to http://localhost:8764/\_\_next-inspect/ingest.
-3. Extension server stores and broadcasts the event via ws://localhost:8765.
-4. The panel renders new logs live.
+To run the inspector in its own terminal instead of inside Next.js, set `startServers: false` and start it with the CLI:
 
-## Next.js Setup
+```ts
+registerNodeInterceptor({ wsPort: 9090, startServers: false });
+```
 
-1. Create instrumentation.ts at your Next.js app root.
-2. Paste the snippet copied by the command.
-3. Ensure your Next.js app is running in Node runtime for server instrumentation.
-4. Trigger server-side fetch calls and open the inspector panel.
+```sh
+npx next-inspect --ws-port 9090 --dashboard-port 4000
+```
 
-## Commands
-
-1. next-inspect.openPanel: Open Next.js Network Inspector.
-2. next-inspect.copyInstrumentationSnippet: Copy Next.js instrumentation snippet.
-
-## Data Captured
-
-Each log entry can include:
-
-1. method
-2. url
-3. headers
-4. body
-5. timestamp
-6. statusCode
-7. durationMs
-8. source (proxy or next-fetch)
-
-## Troubleshooting
-
-### No logs in panel
-
-1. Verify the extension is running and panel is open.
-2. Verify instrumentation.ts is loaded by Next.js.
-3. Verify your app can POST to http://localhost:8764/\_\_next-inspect/ingest.
-4. Verify requests are server-side fetch calls, not browser-only requests.
-
-### Cannot resolve utf-8-validate during build
-
-This project keeps ws external in webpack config so optional ws native dependencies are not bundled.
-
-### Port conflicts
-
-If ports 8764 or 8765 are used by another process, free those ports or update the server/webview code to use different ports.
-
-## Development Scripts
-
-1. npm run compile: Build extension bundle.
-2. npm run watch: Rebuild on file changes.
-3. npm run compile-tests: Compile tests.
-4. npm run watch-tests: Watch test compilation.
-5. npm run lint: Run ESLint.
-
-## Known Limitations
-
-1. Logs are in-memory and are cleared when the extension host restarts.
-2. Only traffic sent to the ingest endpoint or interceptor HTTP server is captured.
-3. Browser-side requests are not captured unless explicitly forwarded.
+Both flags are optional (defaults `8080` and `3002`) and also accept the `--ws-port=9090` form. The `--ws-port` value must match the `wsPort` passed to `registerNodeInterceptor`.

@@ -1,0 +1,14 @@
+# GitHub Pages (Jekyll) config: README.md is rendered as the site's home page.
+title: next-inspect
+description: Inspect the server-side network calls of your Next.js app, live
+theme: jekyll-theme-cayman
+
+# Keep source code and build output off the site
+exclude:
+  - src/
+  - dist/
+  - node_modules/
+  - package.json
+  - package-lock.json
+  - tsconfig.json
+  - tsconfig.build.json
