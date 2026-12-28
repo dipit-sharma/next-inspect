@@ -1,10 +1,13 @@
 # next-inspect
 
-Inpect the server side network calls on Next Js. Demo
+Inpect the server side network calls on Next Js. 
+- npm link - [https://www.npmjs.com/package/@dipit_sharma/next-inspect](https://www.npmjs.com/package/@dipit_sharma/next-inspect)
+- Website - [https://dipit-sharma.github.io/next-inspect/](https://dipit-sharma.github.io/next-inspect/)
 
 **CAVEAT** - Run this package only in dev environment.
 
-<img src="./media/media_demo-video.gif" alt="termial-screen-shot" width="900px">
+Demo:
+![Demo GIF](./media/media_demo-video.gif)
 
 ## Why
 
